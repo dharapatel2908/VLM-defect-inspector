@@ -1,0 +1,84 @@
+# ─────────────────────────────────────────────
+#  VLM Defect Inspector — Global Configuration
+# ─────────────────────────────────────────────
+
+dataset:
+  root: "./data/mvtec_ad"          # path to extracted MVTec AD archive
+  categories:                       # null → run all 15 categories
+    - bottle
+    - cable
+    - capsule
+    - carpet
+    - grid
+    - hazelnut
+    - leather
+    - metal_nut
+    - pill
+    - screw
+    - tile
+    - toothbrush
+    - transistor
+    - wood
+    - zipper
+  image_size: 224                   # resize to this (CLIP / ViT native)
+  center_crop: true
+
+# ── Model toggles ──────────────────────────────
+models:
+  clip:
+    enabled: true
+    backbone: "ViT-L-14"           # open_clip model name
+    pretrained: "openai"            # open_clip pretrained weights tag
+    batch_size: 32
+    # Prompt templates used for zero-shot text scoring
+    normal_prompts:
+      - "a photo of a {category} without any defect"
+      - "a flawless {category}"
+      - "a good {category}"
+    anomaly_prompts:
+      - "a photo of a defective {category}"
+      - "a {category} with a defect"
+      - "a damaged {category}"
+      - "a {category} with an anomaly"
+
+  patchcore:
+    enabled: true
+    backbone: "ViT-L-14"           # shared with CLIP (reuse features)
+    pretrained: "openai"
+    patch_layer: "layer3"          # which feature layer (see models/patchcore.py)
+    coreset_ratio: 0.1             # greedy coreset keeps this fraction
+    k_neighbors: 9                  # KNN during scoring
+    batch_size: 32
+
+  vlm:
+    enabled: true
+    backend: "local"
+    local_model: "llava-hf/llava-1.5-7b-hf"
+    load_in_4bit: true
+    batch_size: 1
+    max_new_tokens: 16
+    prompt_template: >
+      You are a quality-control inspector examining a {category}.
+      Look carefully for any crack, scratch, dent, contamination,
+      missing part, or structural anomaly.
+      Reply with exactly one word: DEFECTIVE or NORMAL.
+
+# ── Evaluation harness ────────────────────────
+eval:
+  metrics:
+    - auroc              # primary ranking metric (threshold-free)
+    - ap                 # average precision
+    - f1_at_threshold    # best F1 over all thresholds
+    - accuracy           # at best-F1 threshold
+    - fpr_at_95tpr       # industry standard operational point
+    - latency_ms         # per-image (p50, p95, p99)
+    - throughput_img_s   # images per second (batch)
+  warmup_batches: 2      # discarded timing runs
+  timing_runs: 3         # repeat full dataset for stable latency estimates
+  save_scores: true      # write raw scores to results/
+  save_plots: true
+
+output:
+  results_dir: "./results"
+  report_csv: "benchmark_report.csv"
+  plots_dir: "./results/plots"
